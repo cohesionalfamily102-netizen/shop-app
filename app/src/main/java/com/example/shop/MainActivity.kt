@@ -44,7 +44,7 @@ import retrofit2.http.POST
 
 data class Product(val id: String, val name: String, val description: String, val priceCents: Int, val category: String, val imageUrl: String = "")
 data class ProductsResponse(val products: List<Product>)
-data class OrderItem(val productId: String, val quantity: Int)
+data class OrderItem(val productId: String, val quantity: Int, val name: String = "", val unitPriceCents: Int = 0)
 data class CreateOrderRequest(val customerId: String, val items: List<OrderItem>)
 data class Order(val id: String, val customerId: String = "", val items: List<OrderItem> = emptyList(), val totalCents: Int, val status: String, val createdAt: String = "")
 data class OrdersResponse(val orders: List<Order>)
@@ -108,7 +108,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     fun open(page: AppPage) { this.page = page; if (page == AppPage.ORDERS) refreshOrders() }
     fun openCategory(category: String) { selectedCategory = category; page = AppPage.CATEGORY_DETAIL }
     fun openProduct(product: Product) {
-        previousPage = page
+        if (page != AppPage.PRODUCT_DETAIL) previousPage = page
         selectedProduct = product
         page = AppPage.PRODUCT_DETAIL
         scope.launch {
@@ -304,4 +304,30 @@ private fun LoginPage(vm: ShopViewModel) {
 
 @Composable private fun CartPage(vm: ShopViewModel) { val cartProducts = vm.cartProducts(); Column(Modifier.fillMaxSize().padding(16.dp)) { if (cartProducts.isEmpty()) { Text("Your cart is empty", style = MaterialTheme.typography.headlineSmall); Text("Add something delicious from the List.") } else { LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) { items(cartProducts) { product -> val quantity = vm.cart[product.id] ?: 0; Card { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(product.name, style = MaterialTheme.typography.titleMedium); Text("${'$'}${product.priceCents / 100}.${(product.priceCents % 100).toString().padStart(2, '0')} × $quantity") }; IconButton(onClick = { vm.remove(product) }) { Icon(Icons.Default.Remove, "Remove") }; Text(quantity.toString()); IconButton(onClick = { vm.add(product) }) { Icon(Icons.Default.Add, "Add") } } } } }; Button(onClick = vm::checkout, modifier = Modifier.fillMaxWidth()) { Text("Place order") } } } }
 
-@Composable private fun OrdersPage(vm: ShopViewModel) { LaunchedEffect(Unit) { vm.refreshOrders() }; when { vm.ordersLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; vm.ordersError != null -> Column(Modifier.fillMaxSize().padding(16.dp)) { Text("Unable to load orders", style = MaterialTheme.typography.headlineSmall); Text(vm.ordersError ?: ""); Button(onClick = vm::refreshOrders) { Text("Try again") } }; vm.orders.isEmpty() -> Column(Modifier.fillMaxSize().padding(16.dp)) { Text("No orders yet", style = MaterialTheme.typography.headlineSmall); Text("Your completed orders will appear here.") }; else -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { items(vm.orders.reversed()) { order -> Card(Modifier.fillMaxWidth()) { Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Order ${order.id.take(8)}", style = MaterialTheme.typography.titleMedium); Text(order.status.replaceFirstChar { it.uppercase() }) }; Text("${'$'}${order.totalCents / 100}.${(order.totalCents % 100).toString().padStart(2, '0')}") } } } } } }
+@Composable private fun OrdersPage(vm: ShopViewModel) {
+    LaunchedEffect(Unit) { vm.refreshOrders() }
+    when {
+        vm.ordersLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        vm.ordersError != null -> Column(Modifier.fillMaxSize().padding(16.dp)) { Text("Unable to load orders", style = MaterialTheme.typography.headlineSmall); Text(vm.ordersError ?: ""); Button(onClick = vm::refreshOrders) { Text("Try again") } }
+        vm.orders.isEmpty() -> Column(Modifier.fillMaxSize().padding(16.dp)) { Text("No orders yet", style = MaterialTheme.typography.headlineSmall); Text("Your completed orders will appear here.") }
+        else -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(vm.orders.reversed()) { order ->
+                val firstItem = order.items.firstOrNull()
+                val firstProduct = firstItem?.let { item -> vm.products.find { it.id == item.productId } }
+                Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (firstProduct != null) AsyncImage(model = firstProduct.imageUrl, contentDescription = firstProduct.name, modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+                        else Box(Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) { Icon(Icons.Default.ShoppingBag, null, tint = MaterialTheme.colorScheme.primary) }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Order ${order.id.take(8)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(firstProduct?.name ?: "${order.items.size} products", maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(order.status.replaceFirstChar { it.uppercase() }, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                        }
+                        Text("${'$'}${order.totalCents / 100}.${(order.totalCents % 100).toString().padStart(2, '0')}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
