@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -21,7 +22,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -98,9 +101,39 @@ class ShopViewModel : ViewModel() {
 
 class MainActivity : ComponentActivity() { override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { ShopApp() } } }
 
+private val ShopCream = Color(0xFFFFFBF5)
+private val ShopTomato = Color(0xFFE45B3F)
+private val ShopTomatoDark = Color(0xFFB63D2B)
+private val ShopInk = Color(0xFF2D2926)
+private val ShopSage = Color(0xFFEAF2E6)
+
+@Composable
+private fun ShopTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = ShopTomato,
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFFFE1D8),
+            onPrimaryContainer = ShopTomatoDark,
+            secondary = Color(0xFF73926B),
+            secondaryContainer = ShopSage,
+            background = ShopCream,
+            surface = Color.White,
+            onSurface = ShopInk,
+            onBackground = ShopInk
+        ),
+        shapes = Shapes(
+            small = RoundedCornerShape(14.dp),
+            medium = RoundedCornerShape(20.dp),
+            large = RoundedCornerShape(28.dp)
+        ),
+        content = content
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ShopApp(vm: ShopViewModel = viewModel()) {
-    MaterialTheme {
+    ShopTheme {
         val snackbarHostState = remember { SnackbarHostState() }
         LaunchedEffect(vm.orderSuccessMessage) { vm.orderSuccessMessage?.let { snackbarHostState.showSnackbar(it); vm.clearOrderSuccess() } }
         Scaffold(
@@ -126,16 +159,22 @@ class MainActivity : ComponentActivity() { override fun onCreate(savedInstanceSt
     val title = when (vm.page) { AppPage.HOME -> "Shop"; AppPage.CATEGORIES -> "Categories"; AppPage.CATEGORY_DETAIL -> vm.selectedCategory; AppPage.PRODUCT_DETAIL -> "Product"; AppPage.ORDERS -> "Orders"; AppPage.CART -> "Cart" }
     TopAppBar(
         title = { Text(title) },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
         navigationIcon = { if (detail) IconButton(onClick = { vm.open(if (vm.page == AppPage.PRODUCT_DETAIL) vm.previousPage else if (vm.page == AppPage.CART) AppPage.HOME else AppPage.CATEGORIES) }) { Icon(Icons.Default.ArrowBack, "Back") } },
         actions = { if (vm.page != AppPage.CART) IconButton(onClick = { vm.open(AppPage.CART) }) { BadgedBox(badge = { if (vm.cartCount() > 0) Badge { Text(vm.cartCount().toString()) } }) { Icon(Icons.Default.ShoppingCart, "Cart") } } }
     )
 }
 
 @Composable private fun BottomNav(vm: ShopViewModel) {
-    NavigationBar {
-        NavigationBarItem(selected = vm.page == AppPage.HOME, onClick = { vm.open(AppPage.HOME) }, icon = { Icon(Icons.Default.Home, "Home") }, label = { Text("Home") })
-        NavigationBarItem(selected = vm.page == AppPage.CATEGORIES || vm.page == AppPage.CATEGORY_DETAIL, onClick = { vm.open(AppPage.CATEGORIES) }, icon = { Icon(Icons.Default.List, "List") }, label = { Text("List") })
-        NavigationBarItem(selected = vm.page == AppPage.ORDERS, onClick = { vm.open(AppPage.ORDERS) }, icon = { Icon(Icons.Default.ShoppingBag, "Orders") }, label = { Text("Orders") })
+    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+        val colors = NavigationBarItemDefaults.colors(
+            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+            selectedTextColor = MaterialTheme.colorScheme.primary,
+            indicatorColor = MaterialTheme.colorScheme.primary
+        )
+        NavigationBarItem(selected = vm.page == AppPage.HOME, onClick = { vm.open(AppPage.HOME) }, icon = { Icon(Icons.Default.Home, "Home") }, label = { Text("Home") }, colors = colors)
+        NavigationBarItem(selected = vm.page == AppPage.CATEGORIES || vm.page == AppPage.CATEGORY_DETAIL, onClick = { vm.open(AppPage.CATEGORIES) }, icon = { Icon(Icons.Default.List, "List") }, label = { Text("List") }, colors = colors)
+        NavigationBarItem(selected = vm.page == AppPage.ORDERS, onClick = { vm.open(AppPage.ORDERS) }, icon = { Icon(Icons.Default.ShoppingBag, "Orders") }, label = { Text("Orders") }, colors = colors)
     }
 }
 
@@ -145,17 +184,17 @@ class MainActivity : ComponentActivity() { override fun onCreate(savedInstanceSt
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { popular.size.coerceAtLeast(1) })
     LaunchedEffect(popular.size) { if (popular.isNotEmpty()) while (true) { delay(4000); pagerState.animateScrollToPage((pagerState.currentPage + 1) % popular.size) } }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { Text("Good food, ready for you", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("Browse fresh meals and pantry favorites.") }
+        item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { Text("TODAY'S PICKS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold); Text("Good food, ready for you", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("Browse fresh meals and pantry favorites.", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
         item {
             Text("Popular products", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(8.dp))
             if (popular.isNotEmpty()) {
                 HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth().height(230.dp)) { page ->
                     val product = popular[page]
-                    Card(Modifier.fillMaxSize().clickable { vm.openProduct(product) }) {
+                    Card(Modifier.fillMaxSize().clickable { vm.openProduct(product) }, shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
                         Box(Modifier.fillMaxSize()) {
-                            AsyncImage(model = product.imageUrl, contentDescription = product.name, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.72f)).padding(14.dp)) { Text(product.name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium); Text("${'$'}${product.priceCents / 100}.${(product.priceCents % 100).toString().padStart(2, '0')}", color = MaterialTheme.colorScheme.onSurface) }
+                            AsyncImage(model = product.imageUrl, contentDescription = product.name, modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.large), contentScale = ContentScale.Crop)
+                            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.58f)).padding(14.dp)) { Text(product.name, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text("${'$'}${product.priceCents / 100}.${(product.priceCents % 100).toString().padStart(2, '0')}", color = Color.White) }
                         }
                     }
                 }
@@ -166,17 +205,37 @@ class MainActivity : ComponentActivity() { override fun onCreate(savedInstanceSt
     }
 }
 
-@Composable private fun CategoriesPage(vm: ShopViewModel) { LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { item { Text("What are you craving?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }; items(vm.categories()) { category -> Card(Modifier.fillMaxWidth().clickable { vm.openCategory(category) }) { Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Restaurant, null); Spacer(Modifier.width(14.dp)); Column { Text(category, style = MaterialTheme.typography.titleMedium); Text("${vm.products.count { it.category == category }} products") }; Spacer(Modifier.weight(1f)); Icon(Icons.Default.ChevronRight, "Open") } } } } }
+@Composable private fun CategoriesPage(vm: ShopViewModel) { LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { Text("EXPLORE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold); Text("What are you craving?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) } }; items(vm.categories()) { category -> Card(Modifier.fillMaxWidth().clickable { vm.openCategory(category) }, shape = MaterialTheme.shapes.medium, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) { Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(14.dp)) { Icon(Icons.Default.Restaurant, null, modifier = Modifier.padding(12.dp), tint = MaterialTheme.colorScheme.secondary) }; Spacer(Modifier.width(14.dp)); Column { Text(category, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text("${vm.products.count { it.category == category }} products", color = MaterialTheme.colorScheme.onSurfaceVariant) }; Spacer(Modifier.weight(1f)); Icon(Icons.Default.ChevronRight, "Open", tint = MaterialTheme.colorScheme.primary) } } } } }
 
 @Composable private fun CategoryDetailPage(vm: ShopViewModel) { ProductGrid(vm.categoryProducts(), vm::openProduct, vm::add) }
 
 @Composable private fun ProductGrid(products: List<Product>, onOpen: (Product) -> Unit, onAdd: (Product) -> Unit) { LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { items(products) { ProductCard(it, onOpen, onAdd) } } }
 
-@Composable private fun ProductCard(product: Product, onOpen: (Product) -> Unit, onAdd: (Product) -> Unit, isNew: Boolean = false) { Card(Modifier.fillMaxWidth().height(280.dp).clickable { onOpen(product) }) { Column(Modifier.fillMaxWidth().padding(10.dp)) { Box(Modifier.fillMaxWidth().height(120.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))) { AsyncImage(model = product.imageUrl, contentDescription = product.name, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }; Spacer(Modifier.height(8.dp)); if (isNew) Badge { Text("NEW") }; Text(product.name, style = MaterialTheme.typography.titleMedium, maxLines = 2); Spacer(Modifier.weight(1f)); Text("${'$'}${product.priceCents / 100}.${(product.priceCents % 100).toString().padStart(2, '0')}"); Button(onClick = { onAdd(product) }, modifier = Modifier.fillMaxWidth()) { Text("Add") } } } }
+@Composable private fun ProductCard(product: Product, onOpen: (Product) -> Unit, onAdd: (Product) -> Unit, isNew: Boolean = false) {
+    Card(
+        modifier = Modifier.fillMaxWidth().height(280.dp).clickable { onOpen(product) },
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+            Box(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                AsyncImage(model = product.imageUrl, contentDescription = product.name, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Spacer(Modifier.height(8.dp))
+            if (isNew) Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(50)) { Text("NEW", modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+            Text(product.name, style = MaterialTheme.typography.titleMedium, maxLines = 2)
+            Spacer(Modifier.weight(1f))
+            Text("${'$'}${product.priceCents / 100}.${(product.priceCents % 100).toString().padStart(2, '0')}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Button(onClick = { onAdd(product) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) { Text("Add to cart") }
+        }
+    }
+}
 
-@Composable private fun ProductDetailPage(vm: ShopViewModel) { val product = vm.selectedProduct ?: return; val related = vm.relatedProducts(product); LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) { item { AsyncImage(model = product.imageUrl, contentDescription = product.name, modifier = Modifier.fillMaxWidth().height(240.dp), contentScale = ContentScale.Crop); Spacer(Modifier.height(14.dp)); Text(product.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text(product.category, color = MaterialTheme.colorScheme.primary); Text(product.description); Text("${'$'}${product.priceCents / 100}.${(product.priceCents % 100).toString().padStart(2, '0')}", style = MaterialTheme.typography.titleLarge); Button(onClick = { vm.add(product) }, modifier = Modifier.fillMaxWidth()) { Text("Add to cart") } }; if (related.isNotEmpty()) item { Text("Related products", style = MaterialTheme.typography.titleLarge); LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(related) { relatedProduct -> RelatedProductCard(relatedProduct, onOpen = { vm.openProduct(relatedProduct) }, onAdd = { vm.add(relatedProduct) }) } } } } }
+@Composable private fun ProductDetailPage(vm: ShopViewModel) { val product = vm.selectedProduct ?: return; val related = vm.relatedProducts(product); LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) { item { AsyncImage(model = product.imageUrl, contentDescription = product.name, modifier = Modifier.fillMaxWidth().height(240.dp).clip(MaterialTheme.shapes.large), contentScale = ContentScale.Crop); Spacer(Modifier.height(14.dp)); Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(50)) { Text(product.category, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold) }; Spacer(Modifier.height(4.dp)); Text(product.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text(product.description, color = MaterialTheme.colorScheme.onSurfaceVariant); Text("${'$'}${product.priceCents / 100}.${(product.priceCents % 100).toString().padStart(2, '0')}", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold); Button(onClick = { vm.add(product) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Default.AddShoppingCart, null); Spacer(Modifier.width(8.dp)); Text("Add to cart") } }; if (related.isNotEmpty()) item { Text("You may also like", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(related) { relatedProduct -> RelatedProductCard(relatedProduct, onOpen = { vm.openProduct(relatedProduct) }, onAdd = { vm.add(relatedProduct) }) } } } } }
 
-@Composable private fun RelatedProductCard(product: Product, onOpen: () -> Unit, onAdd: () -> Unit) { Card(Modifier.width(180.dp).clickable(onClick = onOpen)) { Column(Modifier.padding(10.dp)) { AsyncImage(model = product.imageUrl, contentDescription = product.name, modifier = Modifier.fillMaxWidth().height(100.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop); Spacer(Modifier.height(8.dp)); Text(product.name, style = MaterialTheme.typography.titleSmall, maxLines = 2); Text("${'$'}${product.priceCents / 100}.${(product.priceCents % 100).toString().padStart(2, '0')}"); TextButton(onClick = onAdd) { Text("Add") } } } }
+@Composable private fun RelatedProductCard(product: Product, onOpen: () -> Unit, onAdd: () -> Unit) { Card(Modifier.width(180.dp).clickable(onClick = onOpen), shape = MaterialTheme.shapes.medium, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) { Column(Modifier.padding(10.dp)) { AsyncImage(model = product.imageUrl, contentDescription = product.name, modifier = Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentScale = ContentScale.Crop); Spacer(Modifier.height(8.dp)); Text(product.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, fontWeight = FontWeight.Bold); Text("${'$'}${product.priceCents / 100}.${(product.priceCents % 100).toString().padStart(2, '0')}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold); TextButton(onClick = onAdd) { Text("Add") } } } }
 
 @Composable private fun CartPage(vm: ShopViewModel) { val cartProducts = vm.cartProducts(); Column(Modifier.fillMaxSize().padding(16.dp)) { if (cartProducts.isEmpty()) { Text("Your cart is empty", style = MaterialTheme.typography.headlineSmall); Text("Add something delicious from the List.") } else { LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) { items(cartProducts) { product -> val quantity = vm.cart[product.id] ?: 0; Card { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(product.name, style = MaterialTheme.typography.titleMedium); Text("${'$'}${product.priceCents / 100}.${(product.priceCents % 100).toString().padStart(2, '0')} × $quantity") }; IconButton(onClick = { vm.remove(product) }) { Icon(Icons.Default.Remove, "Remove") }; Text(quantity.toString()); IconButton(onClick = { vm.add(product) }) { Icon(Icons.Default.Add, "Add") } } } } }; Button(onClick = vm::checkout, modifier = Modifier.fillMaxWidth()) { Text("Place order") } } } }
 
