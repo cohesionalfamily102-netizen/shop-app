@@ -1,6 +1,7 @@
 package com.example.shop
 
 import android.os.Bundle
+import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -27,7 +28,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CoroutineScope
@@ -47,8 +48,13 @@ data class OrderItem(val productId: String, val quantity: Int)
 data class CreateOrderRequest(val customerId: String, val items: List<OrderItem>)
 data class Order(val id: String, val customerId: String = "", val items: List<OrderItem> = emptyList(), val totalCents: Int, val status: String, val createdAt: String = "")
 data class OrdersResponse(val orders: List<Order>)
+data class User(val id: String, val name: String, val email: String, val createdAt: String = "")
+data class AuthResponse(val user: User)
+data class AuthRequest(val name: String? = null, val email: String, val password: String)
 
 interface ShopApi {
+    @POST("auth/login") suspend fun login(@Body request: AuthRequest): AuthResponse
+    @POST("auth/register") suspend fun register(@Body request: AuthRequest): AuthResponse
     @GET("products") suspend fun products(): ProductsResponse
     @GET("products/{id}") suspend fun product(@Path("id") id: String): Product
     @GET("orders") suspend fun orders(): OrdersResponse
@@ -57,7 +63,7 @@ interface ShopApi {
 
 enum class AppPage { HOME, CATEGORIES, CATEGORY_DETAIL, PRODUCT_DETAIL, ORDERS, CART }
 
-class ShopViewModel : ViewModel() {
+class ShopViewModel(application: Application) : AndroidViewModel(application) {
     private val api = Retrofit.Builder().baseUrl(BuildConfig.API_BASE_URL).addConverterFactory(GsonConverterFactory.create()).build().create(ShopApi::class.java)
     private val scope = CoroutineScope(Dispatchers.Main)
     var products by mutableStateOf<List<Product>>(emptyList()); private set
@@ -71,8 +77,32 @@ class ShopViewModel : ViewModel() {
     var orderSuccessMessage by mutableStateOf<String?>(null); private set
     var ordersLoading by mutableStateOf(false); private set
     var ordersError by mutableStateOf<String?>(null); private set
+    var currentUser by mutableStateOf<User?>(null); private set
+    var authLoading by mutableStateOf(false); private set
+    var authError by mutableStateOf<String?>(null); private set
+    var showRegister by mutableStateOf(false); private set
 
-    init { refresh() }
+    private val preferences = application.getSharedPreferences("shop_session", 0)
+
+    init {
+        val savedId = preferences.getString("id", null)
+        if (savedId != null) currentUser = User(savedId, preferences.getString("name", "Customer") ?: "Customer", preferences.getString("email", "") ?: "")
+        if (currentUser != null) refresh()
+    }
+
+    fun setRegisterMode(register: Boolean) { showRegister = register; authError = null }
+    fun authenticate(name: String, email: String, password: String) {
+        if (email.isBlank() || password.isBlank() || (showRegister && name.isBlank())) { authError = "Please complete all fields"; return }
+        if (showRegister && password.length < 6) { authError = "Password must be at least 6 characters"; return }
+        authLoading = true; authError = null
+        scope.launch {
+            runCatching { if (showRegister) api.register(AuthRequest(name, email, password)) else api.login(AuthRequest(email = email, password = password)) }
+                .onSuccess { response -> currentUser = response.user; preferences.edit().putString("id", response.user.id).putString("name", response.user.name).putString("email", response.user.email).apply(); refresh() }
+                .onFailure { authError = it.message ?: "Unable to sign in" }
+                .also { authLoading = false }
+        }
+    }
+    fun logout() { preferences.edit().clear().apply(); currentUser = null; cart = emptyMap(); orders = emptyList() }
 
     private fun refresh() { scope.launch { runCatching { products = api.products().products; message = "" }.onFailure { message = it.message ?: "Unable to load products" } } }
     fun open(page: AppPage) { this.page = page; if (page == AppPage.ORDERS) refreshOrders() }
@@ -90,7 +120,7 @@ class ShopViewModel : ViewModel() {
     fun add(product: Product) { cart = cart + (product.id to ((cart[product.id] ?: 0) + 1)); message = "Added to cart" }
     fun remove(product: Product) { val next = (cart[product.id] ?: 0) - 1; cart = if (next > 0) cart + (product.id to next) else cart - product.id }
     fun refreshOrders() { ordersLoading = true; ordersError = null; scope.launch { runCatching { api.orders().orders }.onSuccess { orders = it }.onFailure { ordersError = it.message ?: "Unable to load orders" }.also { ordersLoading = false } } }
-    fun checkout() { if (cart.isEmpty()) return; scope.launch { runCatching { api.createOrder(CreateOrderRequest("customer-1", cart.map { OrderItem(it.key, it.value) })) }.onSuccess { cart = emptyMap(); page = AppPage.ORDERS; refreshOrders(); message = "Order created"; orderSuccessMessage = "Order created successfully" }.onFailure { message = it.message ?: "Checkout failed" } } }
+    fun checkout() { if (cart.isEmpty() || currentUser == null) return; scope.launch { runCatching { api.createOrder(CreateOrderRequest(currentUser!!.id, cart.map { OrderItem(it.key, it.value) })) }.onSuccess { cart = emptyMap(); page = AppPage.ORDERS; refreshOrders(); message = "Order created"; orderSuccessMessage = "Order created successfully" }.onFailure { message = it.message ?: "Checkout failed" } } }
     fun clearOrderSuccess() { orderSuccessMessage = null }
     fun cartCount() = cart.values.sum()
     fun cartProducts() = cart.keys.mapNotNull { id -> products.find { it.id == id } }
@@ -134,6 +164,10 @@ private fun ShopTheme(content: @Composable () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ShopApp(vm: ShopViewModel = viewModel()) {
     ShopTheme {
+        if (vm.currentUser == null) {
+            LoginPage(vm)
+            return@ShopTheme
+        }
         val snackbarHostState = remember { SnackbarHostState() }
         LaunchedEffect(vm.orderSuccessMessage) { vm.orderSuccessMessage?.let { snackbarHostState.showSnackbar(it); vm.clearOrderSuccess() } }
         Scaffold(
@@ -149,6 +183,37 @@ private fun ShopTheme(content: @Composable () -> Unit) {
                 AppPage.ORDERS -> OrdersPage(vm)
                 AppPage.CART -> CartPage(vm)
             } }
+        }
+    }
+}
+
+@Composable
+private fun LoginPage(vm: ShopViewModel) {
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).align(Alignment.Center),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(22.dp)) {
+                    Icon(Icons.Default.Restaurant, contentDescription = null, modifier = Modifier.padding(16.dp), tint = Color.White)
+                }
+                Text(if (vm.showRegister) "Create your account" else "Welcome back", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text(if (vm.showRegister) "Join us for something delicious." else "Sign in to continue shopping.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                if (vm.showRegister) OutlinedTextField(value = name, onValueChange = { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true, leadingIcon = { Icon(Icons.Default.Person, null) })
+                OutlinedTextField(value = email, onValueChange = { email = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true, leadingIcon = { Icon(Icons.Default.Email, null) })
+                OutlinedTextField(value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), leadingIcon = { Icon(Icons.Default.Lock, null) })
+                vm.authError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                Button(onClick = { vm.authenticate(name, email, password) }, modifier = Modifier.fillMaxWidth().height(52.dp), enabled = !vm.authLoading, shape = RoundedCornerShape(14.dp)) {
+                    if (vm.authLoading) CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp) else Text(if (vm.showRegister) "Create account" else "Sign in")
+                }
+                TextButton(onClick = { vm.setRegisterMode(!vm.showRegister) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(if (vm.showRegister) "Already have an account? Sign in" else "New here? Create an account") }
+            }
         }
     }
 }
