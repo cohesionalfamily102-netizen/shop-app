@@ -1,4 +1,0 @@
-com.example.shop.test.app-androidTest-0 D:\work\shop\android\app\build\generated\res\resValues\androidTest\debug
-com.example.shop.test.app-mergeDebugAndroidTestResources-1 D:\work\shop\android\app\build\intermediates\incremental\debugAndroidTest\mergeDebugAndroidTestResources\merged.dir
-com.example.shop.test.app-mergeDebugAndroidTestResources-2 D:\work\shop\android\app\build\intermediates\incremental\debugAndroidTest\mergeDebugAndroidTestResources\stripped.dir
-com.example.shop.test.app-debugAndroidTest-3 D:\work\shop\android\app\build\intermediates\merged_res\debugAndroidTest\mergeDebugAndroidTestResources
