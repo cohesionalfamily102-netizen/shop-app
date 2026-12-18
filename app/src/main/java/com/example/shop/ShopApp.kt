@@ -3,6 +3,9 @@ package com.example.shop
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
@@ -11,8 +14,6 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,6 +25,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -32,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -66,13 +69,16 @@ fun ShopApp(vm: ShopViewModel = viewModel()) {
         val snackbarHostState = remember { SnackbarHostState() }
         LaunchedEffect(vm.orderSuccessMessage) { vm.orderSuccessMessage?.let { snackbarHostState.showSnackbar(it); vm.clearOrderSuccess() } }
         Scaffold(topBar = { ShopTopBar(vm) }, bottomBar = { BottomNav(vm) }, snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
+            Box(Modifier
+                .fillMaxSize()
+                .padding(padding)) {
                 when (vm.page) {
                     AppPage.HOME -> HomePage(vm)
                     AppPage.CATEGORIES -> CategoriesPage(vm)
                     AppPage.CATEGORY_DETAIL -> CategoryDetailPage(vm)
                     AppPage.PRODUCT_DETAIL -> ProductDetailPage(vm)
                     AppPage.ORDERS -> OrdersPage(vm)
+                    AppPage.ORDER_DETAIL -> OrderDetailPage(vm)
                     AppPage.CART -> CartPage(vm)
                     AppPage.PERSONAL -> PersonalPage(vm)
                     AppPage.MONEY -> MoneyPage()
@@ -85,18 +91,35 @@ fun ShopApp(vm: ShopViewModel = viewModel()) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ShopTopBar(vm: ShopViewModel) {
-    val detail = vm.page == AppPage.CATEGORY_DETAIL || vm.page == AppPage.PRODUCT_DETAIL || vm.page == AppPage.CART || vm.page == AppPage.PERSONAL || vm.page == AppPage.MONEY
+    val detail = vm.page == AppPage.CATEGORY_DETAIL || vm.page == AppPage.PRODUCT_DETAIL || vm.page == AppPage.ORDER_DETAIL || vm.page == AppPage.CART || vm.page == AppPage.PERSONAL || vm.page == AppPage.MONEY
     val title = when (vm.page) {
         AppPage.HOME -> "Shop"; AppPage.CATEGORIES -> "Categories"; AppPage.CATEGORY_DETAIL -> vm.selectedCategory
-        AppPage.PRODUCT_DETAIL -> "Product"; AppPage.ORDERS -> "Orders"; AppPage.CART -> "Cart"
+        AppPage.PRODUCT_DETAIL -> "Product"; AppPage.ORDERS -> "Orders"; AppPage.ORDER_DETAIL -> "Order details"; AppPage.CART -> "Cart"
         AppPage.PERSONAL -> "Personal"; AppPage.MONEY -> "My money"
     }
     TopAppBar(
         title = { Text(title) },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-        navigationIcon = { if (detail) IconButton(onClick = { vm.open(when (vm.page) { AppPage.PRODUCT_DETAIL -> vm.previousPage; AppPage.CART -> AppPage.HOME; AppPage.MONEY -> AppPage.PERSONAL; AppPage.PERSONAL -> AppPage.HOME; else -> AppPage.CATEGORIES }) }) { Icon(Icons.Default.ArrowBack, "Back") } },
+        navigationIcon = { if (detail) IconButton(onClick = { vm.open(when (vm.page) { AppPage.PRODUCT_DETAIL -> vm.previousPage; AppPage.ORDER_DETAIL -> AppPage.ORDERS; AppPage.CART -> AppPage.HOME; AppPage.MONEY -> AppPage.PERSONAL; AppPage.PERSONAL -> AppPage.HOME; else -> AppPage.CATEGORIES }) }) { Icon(Icons.Default.ArrowBack, "Back") } },
         actions = {
-            if (vm.page != AppPage.CART && vm.page != AppPage.PERSONAL && vm.page != AppPage.MONEY) IconButton(onClick = { vm.open(AppPage.CART) }) { BadgedBox(badge = { if (vm.cartCount() > 0) Badge { Text(vm.cartCount().toString()) } }) { Icon(Icons.Default.ShoppingCart, "Cart") } }
+            if (vm.page != AppPage.CART && vm.page != AppPage.PERSONAL && vm.page != AppPage.MONEY) {
+                val count = vm.cartCount()
+                Box(Modifier.size(48.dp)) {
+                    IconButton(onClick = { vm.open(AppPage.CART) }) {
+                        Icon(Icons.Default.ShoppingCart, "Cart")
+                    }
+                    if (count > 0) Surface(
+                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 1.dp, y = (-1).dp).size(22.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(count.toString(), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
             if (vm.page != AppPage.PERSONAL && vm.page != AppPage.MONEY) IconButton(onClick = { vm.open(AppPage.PERSONAL) }) { Icon(Icons.Default.AccountCircle, "Personal") }
         }
     )

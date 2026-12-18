@@ -24,6 +24,6 @@ interface ShopApi {
     @POST("orders") suspend fun createOrder(@Body request: CreateOrderRequest): Order
 }
 
-enum class AppPage { HOME, CATEGORIES, CATEGORY_DETAIL, PRODUCT_DETAIL, ORDERS, CART, PERSONAL, MONEY }
+enum class AppPage { HOME, CATEGORIES, CATEGORY_DETAIL, PRODUCT_DETAIL, ORDERS, ORDER_DETAIL, CART, PERSONAL, MONEY }
 
 fun Product.price() = "${'$'}${priceCents / 100}.${(priceCents % 100).toString().padStart(2, '0')}"

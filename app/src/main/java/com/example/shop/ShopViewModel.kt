@@ -20,6 +20,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     var page by mutableStateOf(AppPage.HOME); private set
     var selectedCategory by mutableStateOf(""); private set
     var selectedProduct by mutableStateOf<Product?>(null); private set
+    var selectedOrder by mutableStateOf<Order?>(null); private set
     var previousPage by mutableStateOf(AppPage.HOME); private set
     var message by mutableStateOf("Loading products…"); private set
     var orderSuccessMessage by mutableStateOf<String?>(null); private set
@@ -54,6 +55,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     private fun refresh() { scope.launch { runCatching { products = api.products().products; message = "" }.onFailure { message = it.message ?: "Unable to load products" } } }
     fun open(page: AppPage) { this.page = page; if (page == AppPage.ORDERS) refreshOrders() }
     fun openCategory(category: String) { selectedCategory = category; page = AppPage.CATEGORY_DETAIL }
+    fun openOrder(order: Order) { selectedOrder = order; page = AppPage.ORDER_DETAIL }
     fun openProduct(product: Product) {
         if (page != AppPage.PRODUCT_DETAIL) previousPage = page
         selectedProduct = product; page = AppPage.PRODUCT_DETAIL
